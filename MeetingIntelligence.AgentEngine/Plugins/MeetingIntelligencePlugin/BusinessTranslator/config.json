@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "description": "Decodes corporate jargon and metaphors into literal plain-English prose",
+  "execution_settings": {
+    "default": {
+      "temperature": 0.7,
+      "max_tokens": 4096
+    }
+  }
+}

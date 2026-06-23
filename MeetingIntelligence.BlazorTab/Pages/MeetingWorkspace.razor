@@ -1,0 +1,316 @@
+@page "/workspace"
+@using MeetingIntelligence.Shared
+@using MeetingIntelligence.BlazorTab.Services
+@using Microsoft.AspNetCore.Components.Forms
+@inherits ComponentBase
+
+<PageTitle>Meeting Intelligence</PageTitle>
+
+@* ══════════ MEETING LIST PAGE ══════════ *@
+<div class="mi-list-page">
+
+    <header class="mi-list-header">
+        <div class="mi-brand">
+            <div class="mi-brand-icon">MI</div>
+            <div>
+                <div class="mi-brand-title">Meeting Intelligence</div>
+                <div class="mi-brand-sub">AI-powered minutes &amp; task extraction for Microsoft 365</div>
+            </div>
+        </div>
+        <div class="mi-list-header-actions">
+            @if (_isAuthenticated)
+            {
+                <span class="mi-badge mi-badge--teams">
+                    <i class="bi bi-shield-check"></i> Teams SSO
+                </span>
+            }
+            <button class="mi-btn mi-btn--primary" @onclick="OpenNewMeetingModal">
+                <i class="bi bi-plus-lg"></i> New Meeting
+            </button>
+        </div>
+    </header>
+
+    <div class="mi-list-content">
+
+        @* History section header *@
+        <div class="mi-history-section">
+            <div class="mi-history-header">
+                <i class="bi bi-clock-history mi-history-icon"></i>
+                <div>
+                    <div class="mi-history-title">Meeting History</div>
+                    <div class="mi-history-meta">
+                        @if (_isLoadingSessions)
+                        {
+                            <span>Loading…</span>
+                        }
+                        else
+                        {
+                            <span>@_sessions.Count meeting@(_sessions.Count == 1 ? "" : "s") · Click any to open its MOM</span>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @* Search *@
+        <div class="mi-list-search">
+            <i class="bi bi-search mi-list-search-icon"></i>
+            <input class="mi-list-search-input"
+                   type="text"
+                   placeholder="Search meetings…"
+                   @bind="_sessionSearch"
+                   @bind:event="oninput" />
+        </div>
+
+        @* Error *@
+        @if (_sessionsLoadError is not null)
+        {
+            <div class="mi-alert mi-alert--error">
+                <i class="bi bi-exclamation-triangle-fill"></i> @_sessionsLoadError
+            </div>
+        }
+
+        @* Loading *@
+        @if (_isLoadingSessions)
+        {
+            <div class="mi-sessions-loading">
+                <div class="mi-spinner mi-spinner--sm"></div>
+                <span>Loading meetings…</span>
+            </div>
+        }
+        else if (_sessions.Count == 0 && _sessionsLoadError is null)
+        {
+            <div class="mi-sessions-empty">
+                <i class="bi bi-calendar-x"></i>
+                <p>No meetings yet. Click <strong>New Meeting</strong> to analyse your first transcript.</p>
+            </div>
+        }
+        else
+        {
+            var searchTerm = _sessionSearch.Trim();
+            var filtered = string.IsNullOrEmpty(searchTerm)
+                ? _sessions
+                : _sessions.Where(s =>
+                    s.MeetingSubject.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
+                    s.SummarySnippet.Contains(searchTerm, StringComparison.OrdinalIgnoreCase)).ToList();
+
+            var grouped = filtered
+                .GroupBy(s => s.CreatedAt.ToLocalTime().ToString("MMMM yyyy").ToUpper())
+                .ToList();
+
+            @if (filtered.Count == 0)
+            {
+                <div class="mi-sessions-empty">
+                    <i class="bi bi-search"></i>
+                    <p>No meetings match "<strong>@searchTerm</strong>"</p>
+                </div>
+            }
+            else
+            {
+                @foreach (var group in grouped)
+                {
+                    <div class="mi-month-group">
+                        <div class="mi-month-label">@group.Key</div>
+                        <div class="mi-timeline-list">
+                            @foreach (var session in group)
+                            {
+                                var isReady = session.Status == "Processed";
+                                var local   = session.CreatedAt.ToLocalTime();
+                                <div class="mi-timeline-row">
+                                    <div class="mi-timeline-indicator">
+                                        <div class="mi-timeline-dot @(isReady ? "" : "mi-timeline-dot--draft")"></div>
+                                        <div class="mi-timeline-line"></div>
+                                    </div>
+                                    <button class="mi-session-card" @onclick="@(() => NavManager.NavigateTo($"/workspace/{session.SessionId}"))">
+                                        <div class="mi-session-card-top">
+                                            <div class="mi-session-meta-row">
+                                                <span><i class="bi bi-calendar3"></i> @local.ToString("MMM d, yyyy")</span>
+                                                <span><i class="bi bi-clock"></i> @local.ToString("h:mm tt")</span>
+                                            </div>
+                                            <span class="mi-session-status-badge @(isReady ? "mi-session-status--ready" : "mi-session-status--draft")">
+                                                @(isReady ? "Transcript ready" : session.Status)
+                                            </span>
+                                        </div>
+                                        <div class="mi-session-title">
+                                            @(string.IsNullOrWhiteSpace(session.MeetingSubject) ? "Untitled Meeting" : session.MeetingSubject)
+                                            <i class="bi bi-chevron-right mi-session-chevron"></i>
+                                        </div>
+                                        @if (!string.IsNullOrWhiteSpace(session.SummarySnippet))
+                                        {
+                                            <div class="mi-session-excerpt">@session.SummarySnippet</div>
+                                        }
+                                        <div class="mi-session-chips">
+                                            @if (session.AttendeeCount > 0)
+                                            {
+                                                <span class="mi-session-chip">
+                                                    <i class="bi bi-people-fill"></i> @session.AttendeeCount attendee@(session.AttendeeCount == 1 ? "" : "s")
+                                                </span>
+                                            }
+                                            @if (isReady)
+                                            {
+                                                <span class="mi-session-chip">
+                                                    <i class="bi bi-check-circle"></i> @session.DecisionsCount decision@(session.DecisionsCount == 1 ? "" : "s")
+                                                </span>
+                                                <span class="mi-session-chip">
+                                                    <i class="bi bi-list-task"></i> @session.TasksCount task@(session.TasksCount == 1 ? "" : "s")
+                                                </span>
+                                            }
+                                        </div>
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            }
+        }
+
+    </div>
+</div>
+
+@* ══════════ NEW MEETING MODAL ══════════ *@
+@if (_showNewMeetingModal)
+{
+    <div class="mi-modal-backdrop" @onclick="CloseNewMeetingModal">
+        <div class="mi-modal mi-modal--wide" @onclick:stopPropagation="true">
+
+            <div class="mi-modal-header">
+                <div class="mi-modal-title">
+                    <div class="mi-modal-title-icon"><i class="bi bi-lightning-charge-fill"></i></div>
+                    New Meeting Analysis
+                </div>
+                <button class="mi-modal-close" @onclick="CloseNewMeetingModal">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+
+            <div class="mi-modal-body mi-modal-body--form">
+
+                <div class="mi-tabs">
+                    <button class="mi-tab @(_inputMode == InputMode.Paste ? "mi-tab--active" : "")"
+                            @onclick="@(() => SetInputMode(InputMode.Paste))">
+                        <i class="bi bi-clipboard-fill"></i> Paste Text
+                    </button>
+                    <button class="mi-tab @(_inputMode == InputMode.FileUpload ? "mi-tab--active" : "")"
+                            @onclick="@(() => SetInputMode(InputMode.FileUpload))">
+                        <i class="bi bi-file-earmark-arrow-up"></i> Upload .txt
+                    </button>
+                    <button class="mi-tab @(_inputMode == InputMode.OneDriveUrl ? "mi-tab--active" : "")"
+                            @onclick="@(() => SetInputMode(InputMode.OneDriveUrl))">
+                        <i class="bi bi-cloud-arrow-down"></i> OneDrive URL
+                    </button>
+                </div>
+
+                <div class="mi-form-grid">
+                    <div class="mi-form-field">
+                        <label>Meeting Subject</label>
+                        <input type="text" @bind="_request.MeetingSubject" placeholder="Q3 Planning – Roadmap Sync" />
+                    </div>
+                    <div class="mi-form-field">
+                        <label>Attendees (comma-separated)</label>
+                        <input type="text" @bind="_request.AttendeeList" placeholder="Alice, Bob, charlie@company.com" />
+                    </div>
+                </div>
+                <div class="mi-form-field">
+                    <label>Description / Agenda (optional)</label>
+                    <textarea rows="2" @bind="_request.MeetingDescription" placeholder="Meeting agenda or context…"></textarea>
+                </div>
+
+                @if (_inputMode == InputMode.Paste)
+                {
+                    <div class="mi-form-field">
+                        <label>Raw Transcript</label>
+                        <textarea rows="9" @bind="_request.RawTranscript"
+                                  placeholder="Paste the raw meeting transcript here…"></textarea>
+                    </div>
+                }
+                else if (_inputMode == InputMode.FileUpload)
+                {
+                    <div class="mi-dropzone">
+                        <InputFile OnChange="HandleFileSelected" accept=".txt"
+                                   style="position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;" />
+                        @if (!string.IsNullOrEmpty(_uploadedFileName))
+                        {
+                            <div class="mi-dropzone-loaded">
+                                <i class="bi bi-check-circle-fill" style="font-size:1.4rem;color:var(--mi-green);"></i>
+                                <div>
+                                    <strong>@_uploadedFileName</strong>
+                                    <div class="mi-text-muted">@(_request.RawTranscript.Length.ToString("N0")) characters loaded</div>
+                                </div>
+                                <button class="mi-btn-text" @onclick="ClearFile" @onclick:stopPropagation="true">
+                                    <i class="bi bi-x-lg"></i> Clear
+                                </button>
+                            </div>
+                        }
+                        else
+                        {
+                            <div>
+                                <i class="mi-dropzone-icon bi bi-file-earmark-text"></i>
+                                <p>Drag &amp; drop or <strong>click to browse</strong></p>
+                                <p class="mi-text-muted">.txt files only · max 5 MB</p>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="mi-form-field">
+                        <label>OneDrive Direct-Download URL</label>
+                        <div class="mi-url-row">
+                            <input type="url" @bind="_oneDriveUrl"
+                                   placeholder="https://onedrive.live.com/download?resid=…" />
+                            <button class="mi-btn mi-btn--secondary"
+                                    @onclick="HandleFetchUrlAsync"
+                                    disabled="@(string.IsNullOrWhiteSpace(_oneDriveUrl) || _isFetchingUrl)">
+                                @if (_isFetchingUrl)
+                                {
+                                    <span>Fetching…</span>
+                                }
+                                else
+                                {
+                                    <i class="bi bi-cloud-download"></i>
+                                    <span>Fetch</span>
+                                }
+                            </button>
+                        </div>
+                        @if (!string.IsNullOrEmpty(_request.RawTranscript))
+                        {
+                            <p class="mi-text-success" style="margin-top:.5rem;">
+                                <i class="bi bi-check-circle-fill"></i>
+                                Transcript loaded — @(_request.RawTranscript.Length.ToString("N0")) characters
+                            </p>
+                        }
+                    </div>
+                }
+
+                @if (!string.IsNullOrEmpty(_errorMessage))
+                {
+                    <div class="mi-alert mi-alert--error">
+                        <i class="bi bi-exclamation-triangle-fill"></i> @_errorMessage
+                    </div>
+                }
+
+            </div>
+
+            <div class="mi-modal-footer">
+                <button class="mi-btn mi-btn--ghost" @onclick="CloseNewMeetingModal">Cancel</button>
+                @if (_isProcessing)
+                {
+                    <button class="mi-btn mi-btn--primary" disabled>
+                        <div class="mi-spinner mi-spinner--sm" style="border-color:rgba(255,255,255,.3);border-top-color:#fff;"></div>
+                        Analysing…
+                    </button>
+                }
+                else
+                {
+                    <button class="mi-btn mi-btn--primary"
+                            @onclick="HandleProcessTranscriptAsync"
+                            disabled="@(string.IsNullOrWhiteSpace(_request.RawTranscript))">
+                        <i class="bi bi-lightning-charge-fill"></i> Analyse Transcript
+                    </button>
+                }
+            </div>
+
+        </div>
+    </div>
+}

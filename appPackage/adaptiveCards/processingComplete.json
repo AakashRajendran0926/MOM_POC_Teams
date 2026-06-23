@@ -1,0 +1,207 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "Container",
+      "style": "accent",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "✅ Meeting Intelligence — Analysis Complete",
+          "size": "Large",
+          "weight": "Bolder",
+          "color": "Light",
+          "wrap": true
+        }
+      ],
+      "padding": "Default"
+    },
+    {
+      "type": "Container",
+      "padding": "Default",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "${meetingSummary}",
+          "wrap": true,
+          "spacing": "Small"
+        },
+        {
+          "type": "ColumnSet",
+          "spacing": "Medium",
+          "columns": [
+            {
+              "type": "Column",
+              "width": "stretch",
+              "items": [
+                {
+                  "type": "TextBlock",
+                  "text": "Team Alignment Score",
+                  "weight": "Bolder",
+                  "size": "Small"
+                },
+                {
+                  "type": "TextBlock",
+                  "text": "${meetingPulse.teamAlignmentScore}/100",
+                  "size": "ExtraLarge",
+                  "weight": "Bolder",
+                  "color": "Accent",
+                  "spacing": "None"
+                }
+              ]
+            },
+            {
+              "type": "Column",
+              "width": "stretch",
+              "items": [
+                {
+                  "type": "TextBlock",
+                  "text": "Meeting Tone",
+                  "weight": "Bolder",
+                  "size": "Small"
+                },
+                {
+                  "type": "TextBlock",
+                  "text": "${meetingPulse.toneDescription}",
+                  "wrap": true,
+                  "spacing": "None"
+                }
+              ]
+            },
+            {
+              "type": "Column",
+              "width": "auto",
+              "items": [
+                {
+                  "type": "TextBlock",
+                  "text": "Action Items",
+                  "weight": "Bolder",
+                  "size": "Small"
+                },
+                {
+                  "type": "TextBlock",
+                  "text": "${actionItems.count}",
+                  "size": "ExtraLarge",
+                  "weight": "Bolder",
+                  "color": "Warning",
+                  "spacing": "None"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "Container",
+      "style": "emphasis",
+      "padding": "Default",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "Top Action Items (Preview)",
+          "weight": "Bolder",
+          "size": "Small",
+          "spacing": "None"
+        },
+        {
+          "type": "Table",
+          "firstRowAsHeaders": true,
+          "showGridLines": false,
+          "columns": [
+            { "width": 3 },
+            { "width": 2 },
+            { "width": 1 }
+          ],
+          "rows": [
+            {
+              "type": "TableRow",
+              "style": "accent",
+              "cells": [
+                { "type": "TableCell", "items": [{ "type": "TextBlock", "text": "Task", "weight": "Bolder", "size": "Small" }] },
+                { "type": "TableCell", "items": [{ "type": "TextBlock", "text": "Owner", "weight": "Bolder", "size": "Small" }] },
+                { "type": "TableCell", "items": [{ "type": "TextBlock", "text": "Priority", "weight": "Bolder", "size": "Small" }] }
+              ]
+            },
+            {
+              "type": "TableRow",
+              "$data": "${actionItems}",
+              "cells": [
+                { "type": "TableCell", "items": [{ "type": "TextBlock", "text": "${taskTitle}", "wrap": true, "size": "Small" }] },
+                { "type": "TableCell", "items": [{ "type": "TextBlock", "text": "${suggestedOwner}", "wrap": true, "size": "Small" }] },
+                { "type": "TableCell", "items": [{ "type": "TextBlock", "text": "${priority}", "size": "Small" }] }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "Container",
+      "padding": "Default",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "Quick Edit — Override task before publishing",
+          "weight": "Bolder",
+          "size": "Small",
+          "spacing": "None"
+        },
+        {
+          "type": "Input.Text",
+          "id": "quickEditTaskTitle",
+          "placeholder": "Override a task title (optional)",
+          "label": "Task Title Override"
+        },
+        {
+          "type": "Input.Text",
+          "id": "quickEditOwner",
+          "placeholder": "Override owner name or email (optional)",
+          "label": "Owner Override"
+        },
+        {
+          "type": "Input.ChoiceSet",
+          "id": "quickEditPriority",
+          "label": "Priority Override",
+          "style": "compact",
+          "value": "Medium",
+          "choices": [
+            { "title": "Critical", "value": "Critical" },
+            { "title": "High",     "value": "High"     },
+            { "title": "Medium",   "value": "Medium"   },
+            { "title": "Low",      "value": "Low"      }
+          ]
+        },
+        {
+          "type": "Input.Text",
+          "id": "quickEditNotes",
+          "placeholder": "Additional notes or context (optional)",
+          "label": "Notes",
+          "isMultiline": true
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.Execute",
+      "title": "✅ Approve & Push to Planner",
+      "verb": "approveTasks",
+      "style": "positive",
+      "data": {
+        "action": "approveTasks",
+        "quickEditTaskTitle": "${quickEditTaskTitle.value}",
+        "quickEditOwner":     "${quickEditOwner.value}",
+        "quickEditPriority":  "${quickEditPriority.value}",
+        "quickEditNotes":     "${quickEditNotes.value}"
+      }
+    },
+    {
+      "type": "Action.OpenUrl",
+      "title": "Open Full Workspace",
+      "url": "${workspaceUrl}"
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "AgentEngine (https)",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "${workspaceFolder}/MeetingIntelligence.AgentEngine/MeetingIntelligence.AgentEngine.csproj",
+            "launchSettingsProfile": "https",
+            "preLaunchTask": "build: AgentEngine",
+            "env": {
+                "ASPNETCORE_ENVIRONMENT": "Development"
+            },
+            "serverReadyAction": {
+                "action": "openExternally",
+                "pattern": "\\bNow listening on:\\s+(https?://\\S+)",
+                "uriFormat": "https://localhost:7061/swagger"
+            }
+        },
+        {
+            "name": "BlazorTab (http)",
+            "type": "blazorwasm",
+            "request": "launch",
+            "cwd": "${workspaceFolder}/MeetingIntelligence.BlazorTab",
+            "url": "http://localhost:5200",
+            "preLaunchTask": "build: BlazorTab"
+        },
+        {
+            "name": "BlazorTab (https)",
+            "type": "blazorwasm",
+            "request": "launch",
+            "cwd": "${workspaceFolder}/MeetingIntelligence.BlazorTab",
+            "url": "https://localhost:7272/workspace",
+            "preLaunchTask": "build: BlazorTab"
+        }
+    ],
+    "compounds": [
+        {
+            "name": "Full Stack (AgentEngine + BlazorTab)",
+            "configurations": ["AgentEngine (https)", "BlazorTab (https)"],
+            "stopAll": true
+        }
+    ]
+}

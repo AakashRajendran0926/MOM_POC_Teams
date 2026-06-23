@@ -1,0 +1,635 @@
+@page "/workspace/{SessionId}"
+@using MeetingIntelligence.Shared
+@using MeetingIntelligence.BlazorTab.Services
+@inherits ComponentBase
+
+<PageTitle>@(_request.MeetingSubject is { Length: > 0 } s ? s : "Meeting") — Meeting Intelligence</PageTitle>
+
+@* ══════════ LOADING ══════════ *@
+@if (_isLoading)
+{
+    <div class="mi-processing">
+        <div class="mi-spinner"></div>
+        <h3>Loading meeting…</h3>
+        <p>Restoring your workspace.</p>
+    </div>
+}
+else if (_analysisResult is null)
+{
+    <div class="mi-processing">
+        <div class="mi-spinner"></div>
+        <h3>Something went wrong</h3>
+        <p>Could not load this session. <button class="mi-btn-text" @onclick="BackToMeetings">← Back to meetings</button></p>
+    </div>
+}
+else
+{
+    @* ══════════ WORKSPACE ══════════ *@
+    <div class="mi-workspace">
+
+        @* ── Header ─────────────────────────────────────────────────────── *@
+        <header class="mi-header">
+            <div class="mi-hdr-top">
+                <button class="mi-back-btn" @onclick="BackToMeetings">
+                    <i class="bi bi-arrow-left"></i> Meetings
+                </button>
+                <div class="mi-brand">
+                    <div class="mi-brand-icon">MI</div>
+                    <div>
+                        <div class="mi-brand-title">Meeting Intelligence</div>
+                        <div class="mi-brand-sub">AI-powered minutes &amp; task extraction for Microsoft 365</div>
+                    </div>
+                </div>
+                @if (_isAuthenticated)
+                {
+                    <span class="mi-badge mi-badge--teams">
+                        <i class="bi bi-shield-check"></i> Teams SSO Active
+                    </span>
+                }
+            </div>
+            <div class="mi-meeting-bar">
+                <div class="mi-meeting-name-block">
+                    <div class="mi-meeting-label">Meeting</div>
+                    <div class="mi-meeting-title">
+                        @(_request.MeetingSubject is { Length: > 0 } mt ? mt : "Meeting Analysis")
+                    </div>
+                </div>
+                <div class="mi-meeting-divider"></div>
+                <div class="mi-meeting-meta-row">
+                    <span class="mi-meta-chip">
+                        <i class="bi bi-calendar3"></i> @_sessionCreatedAt.ToLocalTime().ToString("MMMM d, yyyy")
+                    </span>
+                    @if (!string.IsNullOrWhiteSpace(_request.AttendeeList))
+                    {
+                        var count = _request.AttendeeList.Split(',', StringSplitOptions.RemoveEmptyEntries).Length;
+                        <span class="mi-meta-chip">
+                            <i class="bi bi-people-fill"></i> @count attendee@(count == 1 ? "" : "s")
+                        </span>
+                    }
+                    <span class="mi-meta-chip">
+                        <i class="bi bi-list-check"></i>
+                        @(_analysisResult.ActionItems.Count) action item@(_analysisResult.ActionItems.Count == 1 ? "" : "s")
+                    </span>
+                </div>
+                <div class="mi-transcript-ready">
+                    <span class="mi-dot mi-dot--green"></span> Transcript ready
+                </div>
+            </div>
+        </header>
+
+        @* ── Pivot nav ───────────────────────────────────────────────────── *@
+        <nav class="mi-pivot">
+            <div class="mi-pivot-inner">
+                <button class="mi-pivot-btn @(_activeTab == MomTab.Overview ? "mi-pivot-btn--active" : "")"
+                        @onclick="@(() => _activeTab = MomTab.Overview)">
+                    <i class="bi bi-grid-1x2-fill"></i> Overview
+                </button>
+                <button class="mi-pivot-btn @(_activeTab == MomTab.DecisionsActions ? "mi-pivot-btn--active" : "")"
+                        @onclick="@(() => _activeTab = MomTab.DecisionsActions)">
+                    <i class="bi bi-clipboard-check-fill"></i> Decisions &amp; Actions
+                    <span class="mi-nav-badge">@(_analysisResult.KeyDecisions.Count + _analysisResult.ActionItems.Count)</span>
+                </button>
+                <button class="mi-pivot-btn @(_activeTab == MomTab.SharePublish ? "mi-pivot-btn--active" : "")"
+                        @onclick="@(() => _activeTab = MomTab.SharePublish)">
+                    <i class="bi bi-send-fill"></i> Share &amp; Publish
+                </button>
+            </div>
+        </nav>
+
+        @if (_publishSuccess)
+        {
+            <div class="mi-alert-bar mi-alert-bar--success">
+                <i class="bi bi-check-circle-fill"></i> All approved tasks have been pushed to Microsoft Planner.
+            </div>
+        }
+        @if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            <div class="mi-alert-bar mi-alert-bar--error">
+                <i class="bi bi-exclamation-triangle-fill"></i> @_errorMessage
+            </div>
+        }
+
+        <main class="mi-main">
+
+            @* ── Overview tab ────────────────────────────────────────────── *@
+            @if (_activeTab == MomTab.Overview)
+            {
+                var score     = _analysisResult.MeetingPulse.TeamAlignmentScore;
+                double circ   = 2 * Math.PI * 32;
+                double filled = circ * score / 100;
+                var unassigned = _analysisResult.ActionItems.Count(x => string.IsNullOrWhiteSpace(x.SuggestedOwner));
+                var highPri    = _analysisResult.ActionItems.Count(x => x.Priority is ActionPriority.High or ActionPriority.Critical);
+                var sentiment  = score >= 60 ? "Positive" : score >= 40 ? "Neutral" : "Mixed";
+                var alignment  = score >= 70 ? "Strong alignment" : score >= 40 ? "Moderate alignment" : "Needs attention";
+
+                <div class="mi-overview">
+                    <div class="mi-stats-row">
+                        <div class="mi-stat-card">
+                            <div class="mi-stat-icon mi-stat-icon--blue"><i class="bi bi-bar-chart-fill"></i></div>
+                            <div>
+                                <div class="mi-stat-label">Alignment Score</div>
+                                <div class="mi-stat-value">@score <span class="mi-stat-of">/100</span></div>
+                                <div class="mi-stat-sub">@alignment</div>
+                            </div>
+                        </div>
+                        <div class="mi-stat-card">
+                            <div class="mi-stat-icon mi-stat-icon--teal"><i class="bi bi-check-circle-fill"></i></div>
+                            <div>
+                                <div class="mi-stat-label">Key Decisions</div>
+                                <div class="mi-stat-value">@_analysisResult.KeyDecisions.Count <span class="mi-stat-of">captured</span></div>
+                                <div class="mi-stat-sub">Ready for review</div>
+                            </div>
+                        </div>
+                        <div class="mi-stat-card">
+                            <div class="mi-stat-icon mi-stat-icon--orange"><i class="bi bi-list-task"></i></div>
+                            <div>
+                                <div class="mi-stat-label">Action Items</div>
+                                <div class="mi-stat-value">@_analysisResult.ActionItems.Count <span class="mi-stat-of">tasks</span></div>
+                                <div class="mi-stat-sub">@unassigned unassigned · @highPri high priority</div>
+                            </div>
+                        </div>
+                        <div class="mi-stat-card">
+                            <div class="mi-stat-icon mi-stat-icon--green"><i class="bi bi-emoji-smile-fill"></i></div>
+                            <div>
+                                <div class="mi-stat-label">Team Sentiment</div>
+                                <div class="mi-stat-value mi-stat-value--sm">@sentiment</div>
+                                <div class="mi-stat-sub">@(score >= 60 ? "Solution-focused tone" : score >= 40 ? "Balanced discussion" : "Needs facilitation")</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mi-content-row">
+                        @* AI Summary *@
+                        <div class="mi-card">
+                            <div class="mi-card-header">
+                                <span class="mi-card-title"><i class="bi bi-stars"></i> AI Meeting Summary</span>
+                                <span class="mi-card-meta">Generated</span>
+                            </div>
+                            <p class="mi-summary-text">@_analysisResult.MeetingSummary</p>
+                            @if (_analysisResult.KeyDecisions.Count > 0)
+                            {
+                                <div class="mi-highlights">
+                                    <div class="mi-highlights-label">Key Highlights</div>
+                                    @foreach (var d in _analysisResult.KeyDecisions.Take(3))
+                                    {
+                                        <div class="mi-highlight-row">
+                                            <span class="mi-tag mi-tag--decision">Decision</span>
+                                            <span class="mi-highlight-text">@d.DecisionMade</span>
+                                        </div>
+                                    }
+                                    @foreach (var a in _analysisResult.ActionItems
+                                        .Where(x => x.Priority is ActionPriority.High or ActionPriority.Critical).Take(2))
+                                    {
+                                        <div class="mi-highlight-row">
+                                            <span class="mi-tag mi-tag--action">Next Step</span>
+                                            <span class="mi-highlight-text">@a.TaskTitle</span>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+
+                        @* Team Pulse *@
+                        <div class="mi-card">
+                            <div class="mi-card-header">
+                                <span class="mi-card-title"><i class="bi bi-activity"></i> Team Pulse</span>
+                                @if (!string.IsNullOrWhiteSpace(_request.AttendeeList))
+                                {
+                                    var cnt = _request.AttendeeList.Split(',', StringSplitOptions.RemoveEmptyEntries).Length;
+                                    <span class="mi-card-meta">@cnt participant@(cnt == 1 ? "" : "s")</span>
+                                }
+                            </div>
+                            <div class="mi-pulse-row">
+                                <div class="mi-pulse-ring-wrapper">
+                                    <svg viewBox="0 0 80 80" class="mi-pulse-ring">
+                                        <circle cx="40" cy="40" r="32" stroke="#e0e3e8" stroke-width="6" fill="none" />
+                                        <circle cx="40" cy="40" r="32" stroke="#0f6cbd" stroke-width="6" fill="none"
+                                                stroke-dasharray="@filled.ToString("F2") @circ.ToString("F2")"
+                                                stroke-linecap="round"
+                                                transform="rotate(-90 40 40)" />
+                                    </svg>
+                                    <div class="mi-pulse-ring-label">
+                                        <div class="mi-pulse-score">@score</div>
+                                        <div class="mi-pulse-of">/100</div>
+                                    </div>
+                                </div>
+                                <div>
+                                    <div class="mi-pulse-title">@alignment</div>
+                                    <div class="mi-pulse-tone">@_analysisResult.MeetingPulse.ToneDescription</div>
+                                </div>
+                            </div>
+
+                            @{
+                                var aiParticipants = _analysisResult.MeetingPulse.ParticipantEngagement;
+                            }
+                            @if (aiParticipants.Count > 0)
+                            {
+                                <div class="mi-participants-label">Participant Engagement</div>
+                                <div class="mi-participants">
+                                    @foreach (var p in aiParticipants)
+                                    {
+                                        var parts    = p.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                                        var initials = string.Join("", parts.Take(2).Select(w => char.ToUpper(w[0])));
+                                        var lvl      = p.EngagementLevel?.ToLower() ?? "neutral";
+                                        <div class="mi-participant-row">
+                                            <div class="mi-avatar">@initials</div>
+                                            <div class="mi-participant-info">
+                                                <div class="mi-participant-name">@p.Name</div>
+                                                @if (!string.IsNullOrWhiteSpace(p.Role))
+                                                {
+                                                    <div class="mi-participant-role">@p.Role</div>
+                                                }
+                                            </div>
+                                            <span class="mi-participant-status mi-status--@lvl">@p.EngagementLevel</span>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                            else if (!string.IsNullOrWhiteSpace(_request.AttendeeList))
+                            {
+                                <div class="mi-participants-label">Participant Engagement</div>
+                                <div class="mi-participants">
+                                    @foreach (var att in _request.AttendeeList.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                                    {
+                                        var name     = att.Trim();
+                                        var parts    = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                                        var initials = string.Join("", parts.Take(2).Select(w => char.ToUpper(w[0])));
+                                        <div class="mi-participant-row">
+                                            <div class="mi-avatar">@initials</div>
+                                            <div class="mi-participant-info">
+                                                <div class="mi-participant-name">@name</div>
+                                            </div>
+                                            <span class="mi-participant-status mi-status--engaged">Engaged</span>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+
+            @* ── Decisions & Actions tab ──────────────────────────────────── *@
+            else if (_activeTab == MomTab.DecisionsActions)
+            {
+                <div class="mi-decisions-view">
+                    @if (_analysisResult.KeyDecisions.Count > 0)
+                    {
+                        <div class="mi-card">
+                            <div class="mi-card-header">
+                                <span class="mi-card-title">
+                                    <i class="bi bi-check-square-fill"></i> Key Decisions
+                                    <span class="mi-count">@_analysisResult.KeyDecisions.Count</span>
+                                </span>
+                            </div>
+                            <div class="mi-decisions-list">
+                                @foreach (var d in _analysisResult.KeyDecisions)
+                                {
+                                    <div class="mi-decision-row">
+                                        <span class="mi-tag mi-tag--decision">@d.Topic</span>
+                                        <span class="mi-decision-text">@d.DecisionMade</span>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    <div class="mi-card">
+                        <div class="mi-card-header">
+                            <span class="mi-card-title">
+                                <i class="bi bi-list-check"></i> Action Items
+                                <span class="mi-count">@_analysisResult.ActionItems.Count</span>
+                            </span>
+                        </div>
+                        <table class="mi-table">
+                            <thead>
+                                <tr>
+                                    <th style="min-width:200px">Task</th>
+                                    <th style="min-width:120px">Owner</th>
+                                    <th>Priority</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (int i = 0; i < _analysisResult.ActionItems.Count; i++)
+                                {
+                                    var item = _analysisResult.ActionItems[i];
+                                    var idx  = i;
+                                    <tr>
+                                        <td>
+                                            <input class="mi-table-input" type="text"
+                                                   value="@item.TaskTitle"
+                                                   @onchange="@(e => item.TaskTitle = e.Value?.ToString() ?? "")" />
+                                        </td>
+                                        <td>
+                                            <input class="mi-table-input" type="text"
+                                                   value="@item.SuggestedOwner"
+                                                   @onchange="@(e => item.SuggestedOwner = e.Value?.ToString() ?? "")" />
+                                        </td>
+                                        <td>
+                                            <span class="mi-priority-badge mi-priority-@item.Priority.ToString().ToLower()">
+                                                @item.Priority
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <select class="mi-table-select"
+                                                    value="@GetActionStatus(idx)"
+                                                    @onchange="@(e => SetActionStatus(idx, e.Value?.ToString() ?? "To Do"))">
+                                                <option>To Do</option>
+                                                <option>In Progress</option>
+                                                <option>In Planner</option>
+                                                <option>Done</option>
+                                            </select>
+                                        </td>
+                                        <td>
+                                            <div style="display:flex;gap:4px;align-items:center;">
+                                                <button class="mi-btn mi-btn--ghost mi-btn--sm"
+                                                        title="Edit task details"
+                                                        @onclick="@(() => OpenTaskEditModal(item))">
+                                                    <i class="bi bi-pencil"></i>
+                                                </button>
+                                                <button class="mi-btn mi-btn--planner mi-btn--sm"
+                                                        @onclick="@(() => _activeTab = MomTab.SharePublish)">
+                                                    <i class="bi bi-box-arrow-right"></i> Planner
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+
+            @* ── Share & Publish tab ──────────────────────────────────────── *@
+            else
+            {
+                <div class="mi-share-view">
+                    <div class="mi-card">
+                        <div class="mi-ready-title">Ready to publish</div>
+                        <div class="mi-ready-sub">
+                            This MOM covers the
+                            <strong>@(string.IsNullOrWhiteSpace(_request.MeetingSubject) ? "meeting" : _request.MeetingSubject)</strong>
+                            — @_sessionCreatedAt.ToLocalTime().ToString("MMMM d, yyyy"). Review before sharing.
+                        </div>
+                        <div class="mi-ready-chips">
+                            <div class="mi-ready-chip">
+                                <i class="bi bi-check-circle-fill mi-chip-icon"></i>
+                                <div><div class="mi-chip-label">Summary</div><div class="mi-chip-sub">Complete</div></div>
+                            </div>
+                            <div class="mi-ready-chip">
+                                <i class="bi bi-check-circle-fill mi-chip-icon"></i>
+                                <div><div class="mi-chip-label">Key Decisions</div><div class="mi-chip-sub">@_analysisResult.KeyDecisions.Count items</div></div>
+                            </div>
+                            <div class="mi-ready-chip">
+                                <i class="bi bi-check-circle-fill mi-chip-icon"></i>
+                                <div><div class="mi-chip-label">Action Items</div><div class="mi-chip-sub">@_analysisResult.ActionItems.Count tasks</div></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mi-section-label">Publish to Planner</div>
+                    <div class="mi-card">
+                        @if (_connectedPlan is null)
+                        {
+                            <div class="mi-planner-connect">
+                                <div class="mi-planner-connect-info">
+                                    <div class="mi-planner-connect-icon-wrap"><i class="bi bi-kanban-fill"></i></div>
+                                    <div>
+                                        <div class="mi-planner-connect-title">Connect to a Planner board</div>
+                                        <div class="mi-planner-connect-sub">Browse and select from your existing Microsoft Planner boards</div>
+                                    </div>
+                                </div>
+                                <button class="mi-btn mi-btn--secondary" @onclick="OpenPlannerPicker">
+                                    <i class="bi bi-kanban-fill"></i> Browse Boards
+                                </button>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="mi-planner-connected">
+                                <div class="mi-planner-connected-info">
+                                    <div class="mi-planner-connected-icon"><i class="bi bi-kanban-fill"></i></div>
+                                    <div class="mi-planner-connected-details">
+                                        <div class="mi-planner-connected-label">
+                                            <i class="bi bi-check-circle-fill" style="color:var(--mi-green)"></i> Connected board
+                                        </div>
+                                        <div class="mi-planner-connected-name">@_connectedPlan.Title</div>
+                                        @if (!string.IsNullOrEmpty(_connectedPlan.GroupName))
+                                        {
+                                            <div class="mi-planner-connected-group">
+                                                <i class="bi bi-people-fill"></i> @_connectedPlan.GroupName
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                                <div class="mi-planner-connected-actions">
+                                    <button class="mi-btn-text" @onclick="OpenPlannerPicker">
+                                        <i class="bi bi-arrow-left-right"></i> Change
+                                    </button>
+                                    <button class="mi-btn mi-btn--primary"
+                                            @onclick="HandleApproveAndPublishAsync"
+                                            disabled="@_isPublishing">
+                                        @if (_isPublishing)
+                                        {
+                                            <span>Publishing…</span>
+                                        }
+                                        else
+                                        {
+                                            <i class="bi bi-cloud-upload-fill"></i>
+                                            <span>Approve &amp; Publish</span>
+                                        }
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="mi-section-label">More Options</div>
+                    <div class="mi-more-options">
+                        <button class="mi-more-btn"><i class="bi bi-envelope-fill"></i> Send MOM via Email</button>
+                        <button class="mi-more-btn"><i class="bi bi-calendar-plus-fill"></i> Schedule Follow-up</button>
+                        <button class="mi-more-btn"><i class="bi bi-chat-dots-fill"></i> Post to Teams Channel</button>
+                        <button class="mi-more-btn"><i class="bi bi-file-earmark-word-fill"></i> Export to Word</button>
+                        <button class="mi-more-btn mi-more-btn--accent" @onclick="BackToMeetings">
+                            <i class="bi bi-arrow-left"></i> Back to Meetings
+                        </button>
+                    </div>
+                </div>
+            }
+
+        </main>
+    </div>
+}
+
+@* ══════════ PLANNER PICKER MODAL ══════════ *@
+@if (_showPlannerPicker)
+{
+    <div class="mi-modal-backdrop" @onclick="ClosePlannerPicker">
+        <div class="mi-modal" @onclick:stopPropagation="true">
+            <div class="mi-modal-header">
+                <div class="mi-modal-title">
+                    <div class="mi-modal-title-icon"><i class="bi bi-kanban-fill"></i></div>
+                    Connect to Microsoft Planner
+                </div>
+                <button class="mi-modal-close" @onclick="ClosePlannerPicker">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+
+            <div class="mi-modal-body">
+                @if (_isLoadingPlans)
+                {
+                    <div class="mi-modal-loading">
+                        <div class="mi-spinner mi-spinner--sm"></div>
+                        <span>Loading your Planner boards…</span>
+                    </div>
+                }
+                else if (_plannerLoadError is not null)
+                {
+                    <div class="mi-alert mi-alert--error">
+                        <i class="bi bi-exclamation-triangle-fill"></i> @_plannerLoadError
+                    </div>
+                    <div style="text-align:center;margin-top:1rem;">
+                        <button class="mi-btn mi-btn--secondary"
+                                @onclick="@(async () => { _plannerLoadError = null; _availablePlans = []; await OpenPlannerPicker(); })">
+                            <i class="bi bi-arrow-clockwise"></i> Retry
+                        </button>
+                    </div>
+                }
+                else
+                {
+                    <div class="mi-modal-search">
+                        <i class="bi bi-search mi-modal-search-icon"></i>
+                        <input class="mi-modal-search-input" type="text" placeholder="Search boards…"
+                               @bind="_planSearch" @bind:event="oninput" />
+                    </div>
+                    <div class="mi-plan-list">
+                        @{
+                            var fp = _availablePlans
+                                .Where(p => string.IsNullOrEmpty(_planSearch) ||
+                                    p.Title.Contains(_planSearch, StringComparison.OrdinalIgnoreCase) ||
+                                    p.GroupName.Contains(_planSearch, StringComparison.OrdinalIgnoreCase))
+                                .ToList();
+                        }
+                        @if (_availablePlans.Count == 0)
+                        {
+                            <div class="mi-plan-empty"><i class="bi bi-inbox"></i><p>No Planner boards found.</p></div>
+                        }
+                        else if (fp.Count == 0)
+                        {
+                            <div class="mi-plan-empty"><i class="bi bi-search"></i><p>No boards match "<strong>@_planSearch</strong>"</p></div>
+                        }
+                        else
+                        {
+                            @foreach (var plan in fp)
+                            {
+                                var isSel    = _selectedPlan?.Id == plan.Id;
+                                var initial  = plan.Title.Length > 0 ? plan.Title[0].ToString().ToUpper() : "P";
+                                <button class="mi-plan-row @(isSel ? "mi-plan-row--selected" : "")"
+                                        @onclick="@(() => SelectPlan(plan))">
+                                    <div class="mi-plan-avatar">@initial</div>
+                                    <div class="mi-plan-info">
+                                        <div class="mi-plan-name">@plan.Title</div>
+                                        @if (!string.IsNullOrEmpty(plan.GroupName))
+                                        {
+                                            <div class="mi-plan-group"><i class="bi bi-people-fill"></i> @plan.GroupName</div>
+                                        }
+                                    </div>
+                                    @if (isSel) { <i class="bi bi-check-circle-fill mi-plan-check"></i> }
+                                </button>
+                            }
+                        }
+                    </div>
+                }
+            </div>
+
+            @if (!_isLoadingPlans && _plannerLoadError is null)
+            {
+                <div class="mi-modal-footer">
+                    <button class="mi-btn mi-btn--ghost" @onclick="ClosePlannerPicker">Cancel</button>
+                    <button class="mi-btn mi-btn--primary" @onclick="ConfirmPlanSelection" disabled="@(_selectedPlan is null)">
+                        <i class="bi bi-check-lg"></i> Connect Board
+                    </button>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@* ══════════ TASK EDIT MODAL ══════════ *@
+@if (_showTaskEditModal && _editingItem is not null)
+{
+    <div class="mi-modal-backdrop" @onclick="CloseTaskEditModal">
+        <div class="mi-modal mi-modal--wide" @onclick:stopPropagation="true">
+            <div class="mi-modal-header">
+                <div class="mi-modal-title">
+                    <div class="mi-modal-title-icon"><i class="bi bi-pencil-square"></i></div>
+                    Edit Task Details
+                </div>
+                <button class="mi-modal-close" @onclick="CloseTaskEditModal">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+            <div class="mi-modal-body mi-modal-body--form">
+                <div class="mi-form-field">
+                    <label>Task Name</label>
+                    <input type="text" @bind="_editingItem.TaskTitle" placeholder="Task title…" />
+                </div>
+                <div class="mi-form-field">
+                    <label>Description</label>
+                    <textarea rows="5" @bind="_editingItem.ContextOrDescription" placeholder="Describe the task…"></textarea>
+                </div>
+                <div class="mi-form-field">
+                    <label>Attachments</label>
+                    @if (_editingItem.Attachments.Count > 0)
+                    {
+                        @for (int ai = 0; ai < _editingItem.Attachments.Count; ai++)
+                        {
+                            var attIdx = ai;
+                            var att    = _editingItem.Attachments[attIdx];
+                            <div class="mi-attachment-row">
+                                <i class="bi bi-link-45deg mi-attachment-icon"></i>
+                                <div class="mi-attachment-info">
+                                    <span class="mi-attachment-alias">@(string.IsNullOrWhiteSpace(att.Alias) ? att.Url : att.Alias)</span>
+                                    @if (!string.IsNullOrWhiteSpace(att.Alias))
+                                    {
+                                        <span class="mi-attachment-url">@att.Url</span>
+                                    }
+                                </div>
+                                <button type="button" class="mi-btn-text mi-btn-text--danger"
+                                        title="Remove attachment"
+                                        @onclick="@(() => RemoveTaskAttachment(attIdx))">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </div>
+                        }
+                    }
+                    <div class="mi-url-row" style="margin-top:8px;">
+                        <div class="mi-form-field" style="flex:1;margin-bottom:0;">
+                            <label>URL</label>
+                            <input type="url" @bind="_newAttachmentUrl" placeholder="https://…" />
+                        </div>
+                        <div class="mi-form-field" style="flex:1;margin-bottom:0;">
+                            <label>Display name (optional)</label>
+                            <input type="text" @bind="_newAttachmentAlias" placeholder="e.g. Design Brief" />
+                        </div>
+                        <button class="mi-btn mi-btn--secondary" style="align-self:flex-end;"
+                                disabled="@(string.IsNullOrWhiteSpace(_newAttachmentUrl))"
+                                @onclick="AddTaskAttachment">
+                            <i class="bi bi-plus-lg"></i> Add
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="mi-modal-footer">
+                <button class="mi-btn mi-btn--ghost" @onclick="CloseTaskEditModal">Cancel</button>
+                <button class="mi-btn mi-btn--primary" @onclick="SaveTaskEdit">
+                    <i class="bi bi-check-lg"></i> Save
+                </button>
+            </div>
+        </div>
+    </div>
+}

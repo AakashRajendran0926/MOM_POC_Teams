@@ -1,0 +1,47 @@
+version: v1.11
+
+provision:
+  - uses: aadApp/create
+    with:
+      name: MeetingIntelligence-local
+      generateClientSecret: true
+      signInAudience: AzureADMultipleOrgs
+    writeToEnvironmentFile:
+      clientId: BOT_ID
+      clientSecret: SECRET_AAD_APP_CLIENT_SECRET
+      objectId: BOT_OBJECT_ID
+      tenantId: AAD_APP_TENANT_ID
+
+  - uses: botFramework/create
+    with:
+      botId: ${{BOT_ID}}
+      name: MeetingIntelligence-local
+      messagingEndpoint: ${{BOT_ENDPOINT}}/api/messages
+      description: ""
+      channels:
+        - name: msteams
+
+  - uses: teamsApp/create
+    with:
+      name: MeetingIntelligence-local
+    writeToEnvironmentFile:
+      teamsAppId: TEAMS_APP_ID
+
+  - uses: teamsApp/zipAppPackage
+    with:
+      manifestPath: ./appPackage/manifest.json
+      outputZipPath: ./appPackage/build/appPackage.local.zip
+      outputFolder: ./appPackage/build
+
+  - uses: teamsApp/update
+    with:
+      appPackagePath: ./appPackage/build/appPackage.local.zip
+
+deploy:
+  - uses: file/createOrUpdateEnvironmentFile
+    with:
+      target: ./MeetingIntelligence.AgentEngine/.localConfigs
+      envs:
+        TENANT_ID: ${{AAD_APP_TENANT_ID}}
+        CLIENT_ID: ${{BOT_ID}}
+        BOT_ID:    ${{BOT_ID}}
